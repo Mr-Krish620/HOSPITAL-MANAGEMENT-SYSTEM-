@@ -4,6 +4,8 @@ package com.hospital.gui;
 import com.hospital.DBConnection;
 import java.awt.*;
 import java.sql.*;
+import java.util.ArrayList;
+import java.util.List;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
@@ -23,10 +25,13 @@ public class PatientManagement extends JFrame {
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
 
         JPanel mainPanel = new JPanel(new BorderLayout(15, 15));
-        mainPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+        mainPanel.setBorder(
+            BorderFactory.createEmptyBorder(20, 20, 20, 20)
+        );
 
         JLabel heading = new JLabel("Patient Management");
         heading.setFont(new Font("Arial", Font.BOLD, 28));
+
         mainPanel.add(heading, BorderLayout.NORTH);
 
         // Patient Form
@@ -82,7 +87,7 @@ public class PatientManagement extends JFrame {
 
         mainPanel.add(topPanel, BorderLayout.CENTER);
 
-        // Table
+        // Patient Table
         model = new DefaultTableModel(
             new String[]{"ID", "Name", "Age", "Gender", "Disease"}, 0
         ) {
@@ -112,7 +117,7 @@ public class PatientManagement extends JFrame {
         refreshButton.addActionListener(e -> loadPatients());
         clearButton.addActionListener(e -> clearFields());
 
-        // Select table row
+        // Select Patient From Table
         patientTable.getSelectionModel().addListSelectionListener(e -> {
 
             if (!e.getValueIsAdjusting()
@@ -131,51 +136,112 @@ public class PatientManagement extends JFrame {
         loadPatients();
     }
 
+    // DATABASE CONNECTION CHECK
+    private Connection getDatabaseConnection() {
+
+        Connection con = DBConnection.getConnection();
+
+        if (con == null) {
+            JOptionPane.showMessageDialog(
+                this,
+                "Unable to connect to the database. Please check MySQL.",
+                "Database Connection Error",
+                JOptionPane.ERROR_MESSAGE
+            );
+        }
+
+        return con;
+    }
+
+    // VALIDATE PATIENT NAME
+    private boolean isValidName(String name) {
+
+        if (name == null || name.trim().isEmpty()) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Patient name cannot be empty."
+            );
+
+            return false;
+        }
+
+        return true;
+    }
+
+    // VALIDATE AGE
+    private int getValidAge(String ageText) {
+
+        try {
+
+            int age = Integer.parseInt(ageText.trim());
+
+            if (age < 1 || age > 120) {
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Age must be between 1 and 120."
+                );
+
+                return -1;
+            }
+
+            return age;
+
+        } catch (NumberFormatException e) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Please enter a valid numeric age."
+            );
+
+            return -1;
+        }
+    }
+
     // ADD PATIENT
     private void addPatient() {
 
         String name = nameField.getText().trim();
         String ageText = ageField.getText().trim();
 
-        if (name.isEmpty() || ageText.isEmpty()) {
-            JOptionPane.showMessageDialog(this,
-                "Please enter patient name and age.");
+        if (!isValidName(name)) {
             return;
         }
 
-        try {
+        int age = getValidAge(ageText);
 
-            int age = Integer.parseInt(ageText);
+        if (age == -1) {
+            return;
+        }
 
-            if (age <= 0) {
-                JOptionPane.showMessageDialog(this,
-                    "Age must be greater than zero.");
-                return;
-            }
-
-            String sql = "INSERT INTO patients "
+        String sql = "INSERT INTO patients "
                 + "(name, age, gender, disease) VALUES (?, ?, ?, ?)";
 
-            try (Connection con = DBConnection.getConnection();
-                 PreparedStatement pst = con.prepareStatement(sql)) {
+        Connection con = getDatabaseConnection();
 
-                pst.setString(1, name);
-                pst.setInt(2, age);
-                pst.setString(3, genderField.getText().trim());
-                pst.setString(4, diseaseField.getText().trim());
+        if (con == null) {
+            return;
+        }
 
-                pst.executeUpdate();
+        try (con;
+             PreparedStatement pst = con.prepareStatement(sql)) {
 
-                JOptionPane.showMessageDialog(this,
-                    "Patient added successfully!");
+            pst.setString(1, name);
+            pst.setInt(2, age);
+            pst.setString(3, genderField.getText().trim());
+            pst.setString(4, diseaseField.getText().trim());
 
-                clearFields();
-                loadPatients();
-            }
+            pst.executeUpdate();
 
-        } catch (NumberFormatException e) {
-            JOptionPane.showMessageDialog(this,
-                "Please enter a valid age.");
+            JOptionPane.showMessageDialog(
+                this,
+                "Patient added successfully!"
+            );
+
+            clearFields();
+            loadPatients();
+
         } catch (SQLException e) {
             showDatabaseError(e);
         }
@@ -185,52 +251,72 @@ public class PatientManagement extends JFrame {
     private void updatePatient() {
 
         if (idField.getText().isEmpty()) {
-            JOptionPane.showMessageDialog(this,
-                "Please select a patient from the table.");
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Please select a patient from the table."
+            );
+
+            return;
+        }
+
+        String name = nameField.getText().trim();
+
+        if (!isValidName(name)) {
+            return;
+        }
+
+        int age = getValidAge(ageField.getText());
+
+        if (age == -1) {
             return;
         }
 
         String sql = "UPDATE patients SET name=?, age=?, "
-                   + "gender=?, disease=? WHERE patient_id=?";
+                + "gender=?, disease=? WHERE patient_id=?";
 
-        try {
+        Connection con = getDatabaseConnection();
 
-            int age = Integer.parseInt(ageField.getText().trim());
+        if (con == null) {
+            return;
+        }
 
-            if (age <= 0 || nameField.getText().trim().isEmpty()) {
-                JOptionPane.showMessageDialog(this,
-                    "Enter a valid name and age.");
-                return;
+        try (con;
+             PreparedStatement pst = con.prepareStatement(sql)) {
+
+            pst.setString(1, name);
+            pst.setInt(2, age);
+            pst.setString(3, genderField.getText().trim());
+            pst.setString(4, diseaseField.getText().trim());
+            pst.setInt(5, Integer.parseInt(idField.getText()));
+
+            int rows = pst.executeUpdate();
+
+            if (rows > 0) {
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Patient updated successfully!"
+                );
+
+            } else {
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Patient record not found."
+                );
             }
 
-            try (Connection con = DBConnection.getConnection();
-                 PreparedStatement pst = con.prepareStatement(sql)) {
+            clearFields();
+            loadPatients();
 
-                pst.setString(1, nameField.getText().trim());
-                pst.setInt(2, age);
-                pst.setString(3, genderField.getText().trim());
-                pst.setString(4, diseaseField.getText().trim());
-                pst.setInt(5, Integer.parseInt(idField.getText()));
-
-                int rows = pst.executeUpdate();
-
-                if (rows > 0) {
-                    JOptionPane.showMessageDialog(this,
-                        "Patient updated successfully!");
-                } else {
-                    JOptionPane.showMessageDialog(this,
-                        "Patient record not found.");
-                }
-
-                clearFields();
-                loadPatients();
-            }
-
-        } catch (NumberFormatException e) {
-            JOptionPane.showMessageDialog(this,
-                "Please enter a valid age.");
-        } catch (SQLException e) {
-            showDatabaseError(e);
+        } catch (SQLException | NumberFormatException e) {
+            JOptionPane.showMessageDialog(
+                this,
+                "Unable to update patient: " + e.getMessage(),
+                "Error",
+                JOptionPane.ERROR_MESSAGE
+            );
         }
     }
 
@@ -238,8 +324,12 @@ public class PatientManagement extends JFrame {
     private void deletePatient() {
 
         if (idField.getText().isEmpty()) {
-            JOptionPane.showMessageDialog(this,
-                "Please select a patient from the table.");
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Please select a patient from the table."
+            );
+
             return;
         }
 
@@ -256,7 +346,13 @@ public class PatientManagement extends JFrame {
 
         String sql = "DELETE FROM patients WHERE patient_id=?";
 
-        try (Connection con = DBConnection.getConnection();
+        Connection con = getDatabaseConnection();
+
+        if (con == null) {
+            return;
+        }
+
+        try (con;
              PreparedStatement pst = con.prepareStatement(sql)) {
 
             pst.setInt(1, Integer.parseInt(idField.getText()));
@@ -264,18 +360,30 @@ public class PatientManagement extends JFrame {
             int rows = pst.executeUpdate();
 
             if (rows > 0) {
-                JOptionPane.showMessageDialog(this,
-                    "Patient deleted successfully!");
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Patient deleted successfully!"
+                );
+
             } else {
-                JOptionPane.showMessageDialog(this,
-                    "Patient record not found.");
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Patient record not found."
+                );
             }
 
             clearFields();
             loadPatients();
 
-        } catch (SQLException e) {
-            showDatabaseError(e);
+        } catch (SQLException | NumberFormatException e) {
+            JOptionPane.showMessageDialog(
+                this,
+                "Unable to delete patient: " + e.getMessage(),
+                "Error",
+                JOptionPane.ERROR_MESSAGE
+            );
         }
     }
 
@@ -285,16 +393,27 @@ public class PatientManagement extends JFrame {
         String search = searchField.getText().trim();
 
         if (search.isEmpty()) {
-            JOptionPane.showMessageDialog(this,
-                "Please enter a patient name to search.");
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Please enter a patient name to search."
+            );
+
             return;
         }
 
-        model.setRowCount(0);
+        String sql = "SELECT patient_id, name, age, gender, disease "
+                + "FROM patients WHERE name LIKE ?";
 
-        String sql = "SELECT * FROM patients WHERE name LIKE ?";
+        Connection con = getDatabaseConnection();
 
-        try (Connection con = DBConnection.getConnection();
+        if (con == null) {
+            return;
+        }
+
+        List<Object[]> results = new ArrayList<>();
+
+        try (con;
              PreparedStatement pst = con.prepareStatement(sql)) {
 
             pst.setString(1, "%" + search + "%");
@@ -302,7 +421,8 @@ public class PatientManagement extends JFrame {
             try (ResultSet rs = pst.executeQuery()) {
 
                 while (rs.next()) {
-                    model.addRow(new Object[]{
+
+                    results.add(new Object[]{
                         rs.getInt("patient_id"),
                         rs.getString("name"),
                         rs.getInt("age"),
@@ -312,9 +432,18 @@ public class PatientManagement extends JFrame {
                 }
             }
 
-            if (model.getRowCount() == 0) {
-                JOptionPane.showMessageDialog(this,
-                    "No patient found.");
+            model.setRowCount(0);
+
+            for (Object[] row : results) {
+                model.addRow(row);
+            }
+
+            if (results.isEmpty()) {
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "No patient found."
+                );
             }
 
         } catch (SQLException e) {
@@ -325,23 +454,36 @@ public class PatientManagement extends JFrame {
     // LOAD ALL PATIENTS
     private void loadPatients() {
 
-        model.setRowCount(0);
+        String sql = "SELECT patient_id, name, age, gender, disease "
+                + "FROM patients ORDER BY patient_id DESC";
 
-        String sql = "SELECT * FROM patients ORDER BY patient_id DESC";
+        Connection con = getDatabaseConnection();
 
-        try (Connection con = DBConnection.getConnection();
+        if (con == null) {
+            return;
+        }
+
+        List<Object[]> results = new ArrayList<>();
+
+        try (con;
              Statement stmt = con.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
 
             while (rs.next()) {
 
-                model.addRow(new Object[]{
+                results.add(new Object[]{
                     rs.getInt("patient_id"),
                     rs.getString("name"),
                     rs.getInt("age"),
                     rs.getString("gender"),
                     rs.getString("disease")
                 });
+            }
+
+            model.setRowCount(0);
+
+            for (Object[] row : results) {
+                model.addRow(row);
             }
 
         } catch (SQLException e) {
@@ -365,18 +507,21 @@ public class PatientManagement extends JFrame {
     // DATABASE ERROR
     private void showDatabaseError(SQLException e) {
 
-        JOptionPane.showMessageDialog(this,
+        JOptionPane.showMessageDialog(
+            this,
             "Database Error: " + e.getMessage(),
-            "Error",
-            JOptionPane.ERROR_MESSAGE);
+            "Database Error",
+            JOptionPane.ERROR_MESSAGE
+        );
 
         e.printStackTrace();
     }
 
+    // MAIN METHOD
     public static void main(String[] args) {
 
-        SwingUtilities.invokeLater(() ->
-            new PatientManagement().setVisible(true)
-        );
+        SwingUtilities.invokeLater(() -> {
+            new PatientManagement().setVisible(true);
+        });
     }
 }
