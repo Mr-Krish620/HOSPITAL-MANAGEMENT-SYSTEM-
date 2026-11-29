@@ -2,10 +2,10 @@
 
 ## Team Healthviva — Galgotias University
 
-- **Mohammad Ayan Ahmad (Admin)**
-- **Aditya Kumar**
-- **Akshit Bhardwaj**
-- **Krish Kumar**
+- **Mohammad Ayan Ahmad (Admin)** — mohammad.26scse1010745@galgotiasuniversity.ac.in
+- **Aditya Kumar** — aditya.26scse1010736@galgotiasuniversity.ac.in
+- **Akshit Bhardwaj** — akshit.26scse1010022@galgotiasuniversity.ac.in
+- **Krish Kumar** — krish.26scse1010423@galgotiasuniversity.ac.in
 
 ## Project Overview
 
