@@ -1,89 +1,132 @@
-# Hospital Management System
+# 🏥 Hospital Management System
 
 ## Team Healthviva — Galgotias University
+
+A Java Swing-based desktop application developed for Review 2 evaluation. The system helps manage essential hospital operations through a centralized dashboard and four management modules.
+
+### 👥 Team Members
 
 - **Mohammad Ayan Ahmad (Admin)** — mohammad.26scse1010745@galgotiasuniversity.ac.in
 - **Aditya Kumar** — aditya.26scse1010736@galgotiasuniversity.ac.in
 - **Akshit Bhardwaj** — akshit.26scse1010022@galgotiasuniversity.ac.in
 - **Krish Kumar** — krish.26scse1010423@galgotiasuniversity.ac.in
 
-## Project Overview
+---
 
-The Hospital Management System is a Java Swing-based desktop application developed for Review 2 evaluation. It provides an integrated platform for managing hospital operations, including patient records, doctor information, appointments, and billing.
+## 📌 Project Overview
 
-The application uses MySQL as its database and JDBC for database connectivity.
+The Hospital Management System is designed to simplify and organize hospital administration. It provides a user-friendly graphical interface for managing patient records, doctor information, appointments, and billing.
 
-## Features
+The application is developed using Java Swing and connects to a MySQL database through JDBC.
 
-- **Dashboard:** Displays hospital statistics and provides navigation to different modules.
-- **Patient Management:** Add, update, search, view, and delete patient records.
-- **Doctor Management:** Manage doctor details and specializations.
-- **Appointment Management:** Schedule, update, search, and manage appointments with patient and doctor selection.
-- **Appointment Conflict Prevention:** Prevents conflicting appointments for doctors at the same date and time.
-- **Billing Management:** Create, update, search, and manage patient bills with payment status.
+## ✨ Key Features
 
-## Technology Stack
+### 1. Dashboard
+- Displays an overview of hospital operations.
+- Provides navigation to all management modules.
+- Shows hospital statistics.
 
-- **Programming Language:** Java
-- **GUI:** Java Swing
-- **Database:** MySQL 8.0
-- **Database Connectivity:** JDBC
-- **IDE:** Apache NetBeans
-- **Build System:** Apache Ant
+### 2. Patient Management
+- Add new patient records.
+- Update existing patient information.
+- Search and view patient details.
+- Delete patient records.
 
-## Database Schema
+### 3. Doctor Management
+- Register new doctors.
+- Manage doctor information and specializations.
+- Search, update, and delete doctor records.
 
-The application uses the following database tables:
+### 4. Appointment Management
+- Schedule appointments.
+- Select patients and doctors.
+- Search and update appointment records.
+- Prevent conflicting appointments for doctors at the same date and time.
 
-- `patients` — Stores patient information.
-- `doctors` — Stores doctor information and specializations.
-- `appointments` — Stores appointment details and scheduling information.
-- `bills` — Stores billing details, amounts, and payment status.
+### 5. Billing Management
+- Create patient bills.
+- Manage billing descriptions and amounts.
+- Update payment status.
+- Search and view billing records.
 
-The database creation script is available in `schema.sql`.
+## 🛠️ Technology Stack
 
-## Project Structure
+| Technology | Purpose |
+|---|---|
+| Java | Application development |
+| Java Swing | Graphical user interface |
+| MySQL 8.0 | Database management |
+| JDBC | Database connectivity |
+| Apache NetBeans | Development environment |
+| Apache Ant | Project build system |
+| MySQL Connector/J | Java-MySQL connectivity |
+
+## 🗄️ Database Structure
+
+The application uses a MySQL database named `hospital_management`.
+
+The database contains four main tables:
+
+- **patients** — Stores patient information.
+- **doctors** — Stores doctor details and specializations.
+- **appointments** — Stores appointment and scheduling information.
+- **bills** — Stores billing details, amounts, and payment status.
+
+The database creation script is provided in `schema.sql`.
+
+## 📂 Project Structure
 
 ```text
 HospitalManagementSystem/
+│
 ├── nbproject/
+│
 ├── src/
 │   ├── Dashboard/
-│   │   └── Dashboard.java
+│   │   ├── Dashboard.java
+│   │   └── Dashboard.form
+│   │
 │   └── com/hospital/
 │       ├── DBConnection.java
 │       ├── HospitalManagementSystem.java
+│       │
 │       └── gui/
 │           ├── PatientManagement.java
 │           ├── DoctorManagement.java
 │           ├── AppointmentManagement.java
 │           └── BillingManagement.java
+│
 ├── schema.sql
 ├── build.xml
 ├── manifest.mf
 └── README.md
 ```
 
-## How to Run
+## ⚙️ Installation and Setup
 
-1. Install JDK 17 or a compatible JDK.
-2. Install MySQL Server 8.0.
-3. Open MySQL and execute the `schema.sql` script to create the database and tables.
-4. Open the project in Apache NetBeans.
-5. Add MySQL Connector/J to the project's Libraries if it is not already configured.
-6. Set the Windows environment variable `HOSPITAL_DB_PASSWORD` to your MySQL application user's password.
-7. Restart NetBeans after setting the environment variable.
-8. Set `Dashboard.Dashboard` as the main class.
-9. Run the project using **F6** in NetBeans.
+### Prerequisites
 
-## Security
+Before running the application, install:
 
-Database credentials are read from an environment variable instead of being hardcoded in the Java source code.
+1. Java Development Kit (JDK 17 or compatible).
+2. MySQL Server 8.0.
+3. Apache NetBeans IDE.
+4. MySQL Connector/J.
 
-## Repository
+### Step 1: Clone the Repository
 
-GitHub: https://github.com/Mr-Krish620/HOSPITAL-MANAGEMENT-SYSTEM-
+```bash
+git clone https://github.com/Mr-Krish620/HOSPITAL-MANAGEMENT-SYSTEM-.git
+```
 
-## Team
+Navigate to the project directory:
 
-**Team Healthviva — Galgotias University**
+```bash
+cd HOSPITAL-MANAGEMENT-SYSTEM-
+```
+
+### Step 2: Set Up the Database
+
+1. Start your MySQL Server.
+2. Open MySQL Workbench or your preferred MySQL client.
+3. Execute the
