@@ -4,6 +4,8 @@ package com.hospital.gui;
 import com.hospital.DBConnection;
 import java.awt.*;
 import java.sql.*;
+import java.util.ArrayList;
+import java.util.List;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
@@ -22,7 +24,9 @@ public class AppointmentManagement extends JFrame {
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
 
         JPanel mainPanel = new JPanel(new BorderLayout(15, 15));
-        mainPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+        mainPanel.setBorder(
+            BorderFactory.createEmptyBorder(20, 20, 20, 20)
+        );
 
         JLabel heading = new JLabel("Appointment Management");
         heading.setFont(new Font("Arial", Font.BOLD, 28));
@@ -34,8 +38,11 @@ public class AppointmentManagement extends JFrame {
         patientBox = new JComboBox<>();
         doctorBox = new JComboBox<>();
 
-        dateField = new JTextField("YYYY-MM-DD");
-        timeField = new JTextField("HH:MM:SS");
+        dateField = new JTextField();
+        timeField = new JTextField();
+
+        dateField.setToolTipText("Format: YYYY-MM-DD");
+        timeField.setToolTipText("Format: HH:MM:SS");
 
         statusBox = new JComboBox<>(
             new String[]{"Scheduled", "Completed", "Cancelled"}
@@ -49,10 +56,10 @@ public class AppointmentManagement extends JFrame {
         form.add(new JLabel("Select Doctor:"));
         form.add(doctorBox);
 
-        form.add(new JLabel("Appointment Date:"));
+        form.add(new JLabel("Appointment Date (YYYY-MM-DD):"));
         form.add(dateField);
 
-        form.add(new JLabel("Appointment Time:"));
+        form.add(new JLabel("Appointment Time (HH:MM:SS):"));
         form.add(timeField);
 
         form.add(new JLabel("Appointment Status:"));
@@ -114,10 +121,10 @@ public class AppointmentManagement extends JFrame {
         updateButton.addActionListener(e -> updateAppointment());
         deleteButton.addActionListener(e -> deleteAppointment());
         searchButton.addActionListener(e -> searchAppointment());
-        refreshButton.addActionListener(e -> loadAppointments());
+        refreshButton.addActionListener(e -> refreshData());
         clearButton.addActionListener(e -> clearFields());
 
-        // Select Appointment
+        // Select Appointment From Table
         appointmentTable.getSelectionModel().addListSelectionListener(e -> {
 
             if (!e.getValueIsAdjusting()
@@ -125,15 +132,26 @@ public class AppointmentManagement extends JFrame {
 
                 int row = appointmentTable.getSelectedRow();
 
-                String patientName = model.getValueAt(row, 1).toString();
-                String doctorName = model.getValueAt(row, 2).toString();
+                String patientName =
+                    model.getValueAt(row, 1).toString();
+
+                String doctorName =
+                    model.getValueAt(row, 2).toString();
 
                 selectComboItem(patientBox, patientName);
                 selectComboItem(doctorBox, doctorName);
 
-                dateField.setText(model.getValueAt(row, 3).toString());
-                timeField.setText(model.getValueAt(row, 4).toString());
-                statusBox.setSelectedItem(model.getValueAt(row, 5).toString());
+                dateField.setText(
+                    model.getValueAt(row, 3).toString()
+                );
+
+                timeField.setText(
+                    model.getValueAt(row, 4).toString()
+                );
+
+                statusBox.setSelectedItem(
+                    model.getValueAt(row, 5).toString()
+                );
             }
         });
 
@@ -142,20 +160,48 @@ public class AppointmentManagement extends JFrame {
         loadAppointments();
     }
 
+    // DATABASE CONNECTION CHECK
+    private Connection getDatabaseConnection() {
+
+        Connection con = DBConnection.getConnection();
+
+        if (con == null) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Unable to connect to the database. "
+                + "Please check MySQL.",
+                "Database Connection Error",
+                JOptionPane.ERROR_MESSAGE
+            );
+        }
+
+        return con;
+    }
+
     // LOAD PATIENTS
     private void loadPatients() {
 
         patientBox.removeAllItems();
 
-        String sql = "SELECT patient_id, name FROM patients ORDER BY name";
+        String sql =
+            "SELECT patient_id, name FROM patients ORDER BY name";
 
-        try (Connection con = DBConnection.getConnection();
+        Connection con = getDatabaseConnection();
+
+        if (con == null) {
+            return;
+        }
+
+        try (con;
              Statement stmt = con.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
 
             while (rs.next()) {
+
                 patientBox.addItem(
-                    rs.getInt("patient_id") + " - " + rs.getString("name")
+                    rs.getInt("patient_id")
+                    + " - " + rs.getString("name")
                 );
             }
 
@@ -169,15 +215,24 @@ public class AppointmentManagement extends JFrame {
 
         doctorBox.removeAllItems();
 
-        String sql = "SELECT doctor_id, name FROM doctors ORDER BY name";
+        String sql =
+            "SELECT doctor_id, name FROM doctors ORDER BY name";
 
-        try (Connection con = DBConnection.getConnection();
+        Connection con = getDatabaseConnection();
+
+        if (con == null) {
+            return;
+        }
+
+        try (con;
              Statement stmt = con.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
 
             while (rs.next()) {
+
                 doctorBox.addItem(
-                    rs.getInt("doctor_id") + " - " + rs.getString("name")
+                    rs.getInt("doctor_id")
+                    + " - " + rs.getString("name")
                 );
             }
 
@@ -195,67 +250,175 @@ public class AppointmentManagement extends JFrame {
             return -1;
         }
 
-        return Integer.parseInt(selected.toString().split(" - ")[0]);
+        try {
+            return Integer.parseInt(
+                selected.toString().split(" - ", 2)[0]
+            );
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     // SELECT COMBO ITEM
-    private void selectComboItem(JComboBox<String> box, String name) {
+    private void selectComboItem(
+            JComboBox<String> box, String name) {
 
         for (int i = 0; i < box.getItemCount(); i++) {
 
-            if (box.getItemAt(i).endsWith(" - " + name)) {
+            String item = box.getItemAt(i);
+
+            if (item.endsWith(" - " + name)) {
                 box.setSelectedIndex(i);
                 return;
             }
         }
     }
 
-    // ADD APPOINTMENT
-    private void addAppointment() {
+    // VALIDATE APPOINTMENT FORM
+    private boolean validateAppointmentForm() {
 
-        if (patientBox.getSelectedItem() == null
-                || doctorBox.getSelectedItem() == null) {
+        if (patientBox.getSelectedItem() == null) {
 
-            JOptionPane.showMessageDialog(this,
-                "Please add patients and doctors first.");
-            return;
+            JOptionPane.showMessageDialog(
+                this,
+                "Please add or select a patient first."
+            );
+
+            return false;
         }
+
+        if (doctorBox.getSelectedItem() == null) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Please add or select a doctor first."
+            );
+
+            return false;
+        }
+
+        if (getSelectedId(patientBox) == -1
+                || getSelectedId(doctorBox) == -1) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Invalid patient or doctor selection."
+            );
+
+            return false;
+        }
+
+        if (dateField.getText().trim().isEmpty()) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Please enter the appointment date."
+            );
+
+            return false;
+        }
+
+        if (timeField.getText().trim().isEmpty()) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Please enter the appointment time."
+            );
+
+            return false;
+        }
+
+        return true;
+    }
+
+    // VALIDATE AND GET DATE
+    private Date getAppointmentDate() {
 
         try {
 
-            int patientId = getSelectedId(patientBox);
-            int doctorId = getSelectedId(doctorBox);
-
-            Date date = Date.valueOf(dateField.getText().trim());
-            Time time = Time.valueOf(timeField.getText().trim());
-
-            String sql = "INSERT INTO appointments "
-                + "(patient_id, doctor_id, appointment_date, "
-                + "appointment_time, status) VALUES (?, ?, ?, ?, ?)";
-
-            try (Connection con = DBConnection.getConnection();
-                 PreparedStatement pst = con.prepareStatement(sql)) {
-
-                pst.setInt(1, patientId);
-                pst.setInt(2, doctorId);
-                pst.setDate(3, date);
-                pst.setTime(4, time);
-                pst.setString(5, statusBox.getSelectedItem().toString());
-
-                pst.executeUpdate();
-
-                JOptionPane.showMessageDialog(this,
-                    "Appointment booked successfully!");
-
-                clearFields();
-                loadAppointments();
-            }
+            return Date.valueOf(dateField.getText().trim());
 
         } catch (IllegalArgumentException e) {
-            JOptionPane.showMessageDialog(this,
-                "Enter date as YYYY-MM-DD and time as HH:MM:SS.");
+
+            throw new IllegalArgumentException(
+                "Enter a valid date in YYYY-MM-DD format."
+            );
+        }
+    }
+
+    // VALIDATE AND GET TIME
+    private Time getAppointmentTime() {
+
+        try {
+
+            return Time.valueOf(timeField.getText().trim());
+
+        } catch (IllegalArgumentException e) {
+
+            throw new IllegalArgumentException(
+                "Enter a valid time in HH:MM:SS format."
+            );
+        }
+    }
+
+    // ADD APPOINTMENT
+    private void addAppointment() {
+
+        if (!validateAppointmentForm()) {
+            return;
+        }
+
+        Date date;
+        Time time;
+
+        try {
+
+            date = getAppointmentDate();
+            time = getAppointmentTime();
+
+        } catch (IllegalArgumentException e) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                e.getMessage(),
+                "Invalid Date or Time",
+                JOptionPane.WARNING_MESSAGE
+            );
+
+            return;
+        }
+
+        String sql = "INSERT INTO appointments "
+            + "(patient_id, doctor_id, appointment_date, "
+            + "appointment_time, status) VALUES (?, ?, ?, ?, ?)";
+
+        Connection con = getDatabaseConnection();
+
+        if (con == null) {
+            return;
+        }
+
+        try (con;
+             PreparedStatement pst = con.prepareStatement(sql)) {
+
+            pst.setInt(1, getSelectedId(patientBox));
+            pst.setInt(2, getSelectedId(doctorBox));
+            pst.setDate(3, date);
+            pst.setTime(4, time);
+            pst.setString(5, statusBox.getSelectedItem().toString());
+
+            pst.executeUpdate();
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Appointment booked successfully!"
+            );
+
+            clearFields();
+            loadAppointments();
+
         } catch (SQLException e) {
-            showDatabaseError(e);
+            showAppointmentError(e);
         }
     }
 
@@ -265,51 +428,84 @@ public class AppointmentManagement extends JFrame {
         int row = appointmentTable.getSelectedRow();
 
         if (row == -1) {
-            JOptionPane.showMessageDialog(this,
-                "Please select an appointment from the table.");
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Please select an appointment from the table."
+            );
+
             return;
         }
 
-        if (patientBox.getSelectedItem() == null
-                || doctorBox.getSelectedItem() == null) {
-            JOptionPane.showMessageDialog(this,
-                "Please select a patient and doctor.");
+        if (!validateAppointmentForm()) {
             return;
         }
+
+        Date date;
+        Time time;
 
         try {
 
-            int appointmentId =
-                Integer.parseInt(model.getValueAt(row, 0).toString());
-
-            String sql = "UPDATE appointments SET patient_id=?, "
-                + "doctor_id=?, appointment_date=?, "
-                + "appointment_time=?, status=? WHERE appointment_id=?";
-
-            try (Connection con = DBConnection.getConnection();
-                 PreparedStatement pst = con.prepareStatement(sql)) {
-
-                pst.setInt(1, getSelectedId(patientBox));
-                pst.setInt(2, getSelectedId(doctorBox));
-                pst.setDate(3, Date.valueOf(dateField.getText().trim()));
-                pst.setTime(4, Time.valueOf(timeField.getText().trim()));
-                pst.setString(5, statusBox.getSelectedItem().toString());
-                pst.setInt(6, appointmentId);
-
-                pst.executeUpdate();
-
-                JOptionPane.showMessageDialog(this,
-                    "Appointment updated successfully!");
-
-                clearFields();
-                loadAppointments();
-            }
+            date = getAppointmentDate();
+            time = getAppointmentTime();
 
         } catch (IllegalArgumentException e) {
-            JOptionPane.showMessageDialog(this,
-                "Enter a valid date and time.");
+
+            JOptionPane.showMessageDialog(
+                this,
+                e.getMessage(),
+                "Invalid Date or Time",
+                JOptionPane.WARNING_MESSAGE
+            );
+
+            return;
+        }
+
+        int appointmentId =
+            Integer.parseInt(model.getValueAt(row, 0).toString());
+
+        String sql = "UPDATE appointments SET patient_id=?, "
+            + "doctor_id=?, appointment_date=?, "
+            + "appointment_time=?, status=? WHERE appointment_id=?";
+
+        Connection con = getDatabaseConnection();
+
+        if (con == null) {
+            return;
+        }
+
+        try (con;
+             PreparedStatement pst = con.prepareStatement(sql)) {
+
+            pst.setInt(1, getSelectedId(patientBox));
+            pst.setInt(2, getSelectedId(doctorBox));
+            pst.setDate(3, date);
+            pst.setTime(4, time);
+            pst.setString(5, statusBox.getSelectedItem().toString());
+            pst.setInt(6, appointmentId);
+
+            int rows = pst.executeUpdate();
+
+            if (rows > 0) {
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Appointment updated successfully!"
+                );
+
+            } else {
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Appointment record not found."
+                );
+            }
+
+            clearFields();
+            loadAppointments();
+
         } catch (SQLException e) {
-            showDatabaseError(e);
+            showAppointmentError(e);
         }
     }
 
@@ -319,8 +515,12 @@ public class AppointmentManagement extends JFrame {
         int row = appointmentTable.getSelectedRow();
 
         if (row == -1) {
-            JOptionPane.showMessageDialog(this,
-                "Please select an appointment.");
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Please select an appointment from the table."
+            );
+
             return;
         }
 
@@ -335,18 +535,40 @@ public class AppointmentManagement extends JFrame {
             return;
         }
 
-        int id = Integer.parseInt(model.getValueAt(row, 0).toString());
+        int id = Integer.parseInt(
+            model.getValueAt(row, 0).toString()
+        );
 
-        String sql = "DELETE FROM appointments WHERE appointment_id=?";
+        String sql =
+            "DELETE FROM appointments WHERE appointment_id=?";
 
-        try (Connection con = DBConnection.getConnection();
+        Connection con = getDatabaseConnection();
+
+        if (con == null) {
+            return;
+        }
+
+        try (con;
              PreparedStatement pst = con.prepareStatement(sql)) {
 
             pst.setInt(1, id);
-            pst.executeUpdate();
 
-            JOptionPane.showMessageDialog(this,
-                "Appointment deleted successfully!");
+            int rows = pst.executeUpdate();
+
+            if (rows > 0) {
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Appointment deleted successfully!"
+                );
+
+            } else {
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Appointment record not found."
+                );
+            }
 
             clearFields();
             loadAppointments();
@@ -362,22 +584,33 @@ public class AppointmentManagement extends JFrame {
         String search = searchField.getText().trim();
 
         if (search.isEmpty()) {
-            JOptionPane.showMessageDialog(this,
-                "Please enter a patient name.");
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Please enter a patient name to search."
+            );
+
             return;
         }
-
-        model.setRowCount(0);
 
         String sql = "SELECT a.appointment_id, p.name AS patient_name, "
             + "d.name AS doctor_name, a.appointment_date, "
             + "a.appointment_time, a.status "
             + "FROM appointments a "
-            + "JOIN patients p ON a.patient_id=p.patient_id "
-            + "JOIN doctors d ON a.doctor_id=d.doctor_id "
-            + "WHERE p.name LIKE ?";
+            + "JOIN patients p ON a.patient_id = p.patient_id "
+            + "JOIN doctors d ON a.doctor_id = d.doctor_id "
+            + "WHERE p.name LIKE ? "
+            + "ORDER BY a.appointment_id DESC";
 
-        try (Connection con = DBConnection.getConnection();
+        Connection con = getDatabaseConnection();
+
+        if (con == null) {
+            return;
+        }
+
+        List<Object[]> results = new ArrayList<>();
+
+        try (con;
              PreparedStatement pst = con.prepareStatement(sql)) {
 
             pst.setString(1, "%" + search + "%");
@@ -385,13 +618,30 @@ public class AppointmentManagement extends JFrame {
             try (ResultSet rs = pst.executeQuery()) {
 
                 while (rs.next()) {
-                    addAppointmentRow(rs);
+
+                    results.add(new Object[]{
+                        rs.getInt("appointment_id"),
+                        rs.getString("patient_name"),
+                        rs.getString("doctor_name"),
+                        rs.getDate("appointment_date"),
+                        rs.getTime("appointment_time"),
+                        rs.getString("status")
+                    });
                 }
             }
 
-            if (model.getRowCount() == 0) {
-                JOptionPane.showMessageDialog(this,
-                    "No appointment found.");
+            model.setRowCount(0);
+
+            for (Object[] result : results) {
+                model.addRow(result);
+            }
+
+            if (results.isEmpty()) {
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "No appointment found for this patient."
+                );
             }
 
         } catch (SQLException e) {
@@ -402,22 +652,42 @@ public class AppointmentManagement extends JFrame {
     // LOAD ALL APPOINTMENTS
     private void loadAppointments() {
 
-        model.setRowCount(0);
-
         String sql = "SELECT a.appointment_id, p.name AS patient_name, "
             + "d.name AS doctor_name, a.appointment_date, "
             + "a.appointment_time, a.status "
             + "FROM appointments a "
-            + "JOIN patients p ON a.patient_id=p.patient_id "
-            + "JOIN doctors d ON a.doctor_id=d.doctor_id "
+            + "JOIN patients p ON a.patient_id = p.patient_id "
+            + "JOIN doctors d ON a.doctor_id = d.doctor_id "
             + "ORDER BY a.appointment_id DESC";
 
-        try (Connection con = DBConnection.getConnection();
+        Connection con = getDatabaseConnection();
+
+        if (con == null) {
+            return;
+        }
+
+        List<Object[]> results = new ArrayList<>();
+
+        try (con;
              Statement stmt = con.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
 
             while (rs.next()) {
-                addAppointmentRow(rs);
+
+                results.add(new Object[]{
+                    rs.getInt("appointment_id"),
+                    rs.getString("patient_name"),
+                    rs.getString("doctor_name"),
+                    rs.getDate("appointment_date"),
+                    rs.getTime("appointment_time"),
+                    rs.getString("status")
+                });
+            }
+
+            model.setRowCount(0);
+
+            for (Object[] result : results) {
+                model.addRow(result);
             }
 
         } catch (SQLException e) {
@@ -425,17 +695,39 @@ public class AppointmentManagement extends JFrame {
         }
     }
 
-    // ADD TABLE ROW
-    private void addAppointmentRow(ResultSet rs) throws SQLException {
+    // APPOINTMENT DATABASE ERROR
+    private void showAppointmentError(SQLException e) {
 
-        model.addRow(new Object[]{
-            rs.getInt("appointment_id"),
-            rs.getString("patient_name"),
-            rs.getString("doctor_name"),
-            rs.getDate("appointment_date"),
-            rs.getTime("appointment_time"),
-            rs.getString("status")
-        });
+        String message = e.getMessage();
+
+        if (message != null
+                && (message.contains("Duplicate entry")
+                || message.contains("1062"))) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                "This doctor already has an appointment "
+                + "at the selected date and time.",
+                "Appointment Conflict",
+                JOptionPane.WARNING_MESSAGE
+            );
+
+        } else {
+            showDatabaseError(e);
+        }
+    }
+
+    // REFRESH DATA
+    private void refreshData() {
+
+        loadPatients();
+        loadDoctors();
+        loadAppointments();
+
+        JOptionPane.showMessageDialog(
+            this,
+            "Appointment data refreshed successfully!"
+        );
     }
 
     // CLEAR FIELDS
@@ -449,8 +741,9 @@ public class AppointmentManagement extends JFrame {
             doctorBox.setSelectedIndex(0);
         }
 
-        dateField.setText("YYYY-MM-DD");
-        timeField.setText("HH:MM:SS");
+        dateField.setText("");
+        timeField.setText("");
+
         statusBox.setSelectedIndex(0);
         searchField.setText("");
 
@@ -460,18 +753,21 @@ public class AppointmentManagement extends JFrame {
     // DATABASE ERROR
     private void showDatabaseError(SQLException e) {
 
-        JOptionPane.showMessageDialog(this,
+        JOptionPane.showMessageDialog(
+            this,
             "Database Error: " + e.getMessage(),
-            "Error",
-            JOptionPane.ERROR_MESSAGE);
+            "Database Error",
+            JOptionPane.ERROR_MESSAGE
+        );
 
         e.printStackTrace();
     }
 
+    // MAIN METHOD
     public static void main(String[] args) {
 
-        SwingUtilities.invokeLater(() ->
-            new AppointmentManagement().setVisible(true)
-        );
+        SwingUtilities.invokeLater(() -> {
+            new AppointmentManagement().setVisible(true);
+        });
     }
 }
