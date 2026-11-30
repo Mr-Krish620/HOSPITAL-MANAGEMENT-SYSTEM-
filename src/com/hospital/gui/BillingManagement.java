@@ -3,7 +3,11 @@ package com.hospital.gui;
 
 import com.hospital.DBConnection;
 import java.awt.*;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.*;
+import java.util.ArrayList;
+import java.util.List;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
@@ -22,7 +26,9 @@ public class BillingManagement extends JFrame {
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
 
         JPanel mainPanel = new JPanel(new BorderLayout(15, 15));
-        mainPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+        mainPanel.setBorder(
+            BorderFactory.createEmptyBorder(20, 20, 20, 20)
+        );
 
         JLabel heading = new JLabel("Billing Management");
         heading.setFont(new Font("Arial", Font.BOLD, 28));
@@ -34,6 +40,7 @@ public class BillingManagement extends JFrame {
         patientBox = new JComboBox<>();
         descriptionField = new JTextField();
         amountField = new JTextField();
+        amountField.setToolTipText("Enter amount, e.g. 1500.00");
 
         paidBox = new JComboBox<>(
             new String[]{"Unpaid", "Paid"}
@@ -109,7 +116,7 @@ public class BillingManagement extends JFrame {
         updateButton.addActionListener(e -> updateBill());
         deleteButton.addActionListener(e -> deleteBill());
         searchButton.addActionListener(e -> searchBill());
-        refreshButton.addActionListener(e -> loadBills());
+        refreshButton.addActionListener(e -> refreshData());
         clearButton.addActionListener(e -> clearFields());
 
         // SELECT TABLE ROW
@@ -120,7 +127,9 @@ public class BillingManagement extends JFrame {
 
                 int row = billTable.getSelectedRow();
 
-                selectPatient(model.getValueAt(row, 1).toString());
+                selectPatient(
+                    model.getValueAt(row, 1).toString()
+                );
 
                 descriptionField.setText(
                     model.getValueAt(row, 2).toString()
@@ -140,20 +149,48 @@ public class BillingManagement extends JFrame {
         loadBills();
     }
 
+    // DATABASE CONNECTION CHECK
+    private Connection getDatabaseConnection() {
+
+        Connection con = DBConnection.getConnection();
+
+        if (con == null) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Unable to connect to the database. "
+                + "Please check MySQL.",
+                "Database Connection Error",
+                JOptionPane.ERROR_MESSAGE
+            );
+        }
+
+        return con;
+    }
+
     // LOAD PATIENTS
     private void loadPatients() {
 
         patientBox.removeAllItems();
 
-        String sql = "SELECT patient_id, name FROM patients ORDER BY name";
+        String sql =
+            "SELECT patient_id, name FROM patients ORDER BY name";
 
-        try (Connection con = DBConnection.getConnection();
+        Connection con = getDatabaseConnection();
+
+        if (con == null) {
+            return;
+        }
+
+        try (con;
              Statement stmt = con.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
 
             while (rs.next()) {
+
                 patientBox.addItem(
-                    rs.getInt("patient_id") + " - " + rs.getString("name")
+                    rs.getInt("patient_id")
+                    + " - " + rs.getString("name")
                 );
             }
 
@@ -171,7 +208,15 @@ public class BillingManagement extends JFrame {
             return -1;
         }
 
-        return Integer.parseInt(selected.toString().split(" - ")[0]);
+        try {
+
+            return Integer.parseInt(
+                selected.toString().split(" - ", 2)[0]
+            );
+
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     // SELECT PATIENT
@@ -186,52 +231,133 @@ public class BillingManagement extends JFrame {
         }
     }
 
-    // ADD BILL
-    private void addBill() {
+    // VALIDATE DESCRIPTION
+    private boolean validateDescription() {
 
-        if (patientBox.getSelectedItem() == null) {
-            JOptionPane.showMessageDialog(this,
-                "Please add a patient first.");
-            return;
+        String description = descriptionField.getText().trim();
+
+        if (description.isEmpty()) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Bill description cannot be empty."
+            );
+
+            return false;
         }
+
+        return true;
+    }
+
+    // VALIDATE AND GET AMOUNT
+    private BigDecimal getValidAmount() {
 
         try {
 
-            int patientId = getPatientId();
-            String description = descriptionField.getText().trim();
-            double amount = Double.parseDouble(amountField.getText().trim());
+            String amountText = amountField.getText().trim();
 
-            if (description.isEmpty() || amount <= 0) {
-                JOptionPane.showMessageDialog(this,
-                    "Enter a description and an amount greater than zero.");
-                return;
+            if (amountText.isEmpty()) {
+                throw new NumberFormatException();
             }
 
-            String sql = "INSERT INTO bills "
-                + "(patient_id, description, amount, paid) "
-                + "VALUES (?, ?, ?, ?)";
+            BigDecimal amount = new BigDecimal(amountText);
 
-            try (Connection con = DBConnection.getConnection();
-                 PreparedStatement pst = con.prepareStatement(sql)) {
+            if (amount.compareTo(BigDecimal.ZERO) <= 0) {
 
-                pst.setInt(1, patientId);
-                pst.setString(2, description);
-                pst.setDouble(3, amount);
-                pst.setBoolean(4,
-                    paidBox.getSelectedItem().equals("Paid"));
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Amount must be greater than zero."
+                );
 
-                pst.executeUpdate();
-
-                JOptionPane.showMessageDialog(this,
-                    "Bill added successfully!");
-
-                clearFields();
-                loadBills();
+                return null;
             }
+
+            // Accept up to two decimal places
+            amount = amount.setScale(2, RoundingMode.UNNECESSARY);
+
+            return amount;
 
         } catch (NumberFormatException e) {
-            JOptionPane.showMessageDialog(this,
-                "Please enter a valid amount.");
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Please enter a valid numeric amount."
+            );
+
+            return null;
+
+        } catch (ArithmeticException e) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Amount cannot contain more than two decimal places."
+            );
+
+            return null;
+        }
+    }
+
+    // VALIDATE PATIENT
+    private boolean validatePatient() {
+
+        if (patientBox.getSelectedItem() == null
+                || getPatientId() == -1) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Please add or select a valid patient first."
+            );
+
+            return false;
+        }
+
+        return true;
+    }
+
+    // ADD BILL
+    private void addBill() {
+
+        if (!validatePatient() || !validateDescription()) {
+            return;
+        }
+
+        BigDecimal amount = getValidAmount();
+
+        if (amount == null) {
+            return;
+        }
+
+        String sql = "INSERT INTO bills "
+            + "(patient_id, description, amount, paid) "
+            + "VALUES (?, ?, ?, ?)";
+
+        Connection con = getDatabaseConnection();
+
+        if (con == null) {
+            return;
+        }
+
+        try (con;
+             PreparedStatement pst = con.prepareStatement(sql)) {
+
+            pst.setInt(1, getPatientId());
+            pst.setString(2, descriptionField.getText().trim());
+            pst.setBigDecimal(3, amount);
+            pst.setBoolean(
+                4,
+                "Paid".equals(paidBox.getSelectedItem())
+            );
+
+            pst.executeUpdate();
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Bill added successfully!"
+            );
+
+            clearFields();
+            loadBills();
+
         } catch (SQLException e) {
             showDatabaseError(e);
         }
@@ -243,57 +369,70 @@ public class BillingManagement extends JFrame {
         int row = billTable.getSelectedRow();
 
         if (row == -1) {
-            JOptionPane.showMessageDialog(this,
-                "Please select a bill from the table.");
-            return;
-        }
 
-        if (patientBox.getSelectedItem() == null) {
-            JOptionPane.showMessageDialog(this,
-                "Please select a patient.");
-            return;
-        }
-
-        try {
-
-            int billId = Integer.parseInt(
-                model.getValueAt(row, 0).toString()
+            JOptionPane.showMessageDialog(
+                this,
+                "Please select a bill from the table."
             );
 
-            String description = descriptionField.getText().trim();
-            double amount = Double.parseDouble(amountField.getText().trim());
+            return;
+        }
 
-            if (description.isEmpty() || amount <= 0) {
-                JOptionPane.showMessageDialog(this,
-                    "Enter a description and an amount greater than zero.");
-                return;
+        if (!validatePatient() || !validateDescription()) {
+            return;
+        }
+
+        BigDecimal amount = getValidAmount();
+
+        if (amount == null) {
+            return;
+        }
+
+        int billId = Integer.parseInt(
+            model.getValueAt(row, 0).toString()
+        );
+
+        String sql = "UPDATE bills SET patient_id=?, "
+            + "description=?, amount=?, paid=? WHERE bill_id=?";
+
+        Connection con = getDatabaseConnection();
+
+        if (con == null) {
+            return;
+        }
+
+        try (con;
+             PreparedStatement pst = con.prepareStatement(sql)) {
+
+            pst.setInt(1, getPatientId());
+            pst.setString(2, descriptionField.getText().trim());
+            pst.setBigDecimal(3, amount);
+            pst.setBoolean(
+                4,
+                "Paid".equals(paidBox.getSelectedItem())
+            );
+            pst.setInt(5, billId);
+
+            int rows = pst.executeUpdate();
+
+            if (rows > 0) {
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Bill updated successfully!"
+                );
+
+            } else {
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Bill record not found."
+                );
             }
 
-            String sql = "UPDATE bills SET patient_id=?, description=?, "
-                + "amount=?, paid=? WHERE bill_id=?";
+            clearFields();
+            loadBills();
 
-            try (Connection con = DBConnection.getConnection();
-                 PreparedStatement pst = con.prepareStatement(sql)) {
-
-                pst.setInt(1, getPatientId());
-                pst.setString(2, description);
-                pst.setDouble(3, amount);
-                pst.setBoolean(4,
-                    paidBox.getSelectedItem().equals("Paid"));
-                pst.setInt(5, billId);
-
-                pst.executeUpdate();
-
-                JOptionPane.showMessageDialog(this,
-                    "Bill updated successfully!");
-
-                clearFields();
-                loadBills();
-            }
-
-        } catch (NumberFormatException e) {
-            JOptionPane.showMessageDialog(this,
-                "Please enter a valid amount.");
         } catch (SQLException e) {
             showDatabaseError(e);
         }
@@ -305,8 +444,12 @@ public class BillingManagement extends JFrame {
         int row = billTable.getSelectedRow();
 
         if (row == -1) {
-            JOptionPane.showMessageDialog(this,
-                "Please select a bill.");
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Please select a bill from the table."
+            );
+
             return;
         }
 
@@ -327,14 +470,33 @@ public class BillingManagement extends JFrame {
 
         String sql = "DELETE FROM bills WHERE bill_id=?";
 
-        try (Connection con = DBConnection.getConnection();
+        Connection con = getDatabaseConnection();
+
+        if (con == null) {
+            return;
+        }
+
+        try (con;
              PreparedStatement pst = con.prepareStatement(sql)) {
 
             pst.setInt(1, billId);
-            pst.executeUpdate();
 
-            JOptionPane.showMessageDialog(this,
-                "Bill deleted successfully!");
+            int rows = pst.executeUpdate();
+
+            if (rows > 0) {
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Bill deleted successfully!"
+                );
+
+            } else {
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Bill record not found."
+                );
+            }
 
             clearFields();
             loadBills();
@@ -350,20 +512,31 @@ public class BillingManagement extends JFrame {
         String search = searchField.getText().trim();
 
         if (search.isEmpty()) {
-            JOptionPane.showMessageDialog(this,
-                "Please enter a patient name.");
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Please enter a patient name to search."
+            );
+
             return;
         }
-
-        model.setRowCount(0);
 
         String sql = "SELECT b.bill_id, p.name AS patient_name, "
             + "b.description, b.amount, b.paid "
             + "FROM bills b "
-            + "JOIN patients p ON b.patient_id=p.patient_id "
-            + "WHERE p.name LIKE ?";
+            + "JOIN patients p ON b.patient_id = p.patient_id "
+            + "WHERE p.name LIKE ? "
+            + "ORDER BY b.bill_id DESC";
 
-        try (Connection con = DBConnection.getConnection();
+        Connection con = getDatabaseConnection();
+
+        if (con == null) {
+            return;
+        }
+
+        List<Object[]> results = new ArrayList<>();
+
+        try (con;
              PreparedStatement pst = con.prepareStatement(sql)) {
 
             pst.setString(1, "%" + search + "%");
@@ -371,13 +544,29 @@ public class BillingManagement extends JFrame {
             try (ResultSet rs = pst.executeQuery()) {
 
                 while (rs.next()) {
-                    addBillRow(rs);
+
+                    results.add(new Object[]{
+                        rs.getInt("bill_id"),
+                        rs.getString("patient_name"),
+                        rs.getString("description"),
+                        rs.getBigDecimal("amount"),
+                        rs.getBoolean("paid") ? "Paid" : "Unpaid"
+                    });
                 }
             }
 
-            if (model.getRowCount() == 0) {
-                JOptionPane.showMessageDialog(this,
-                    "No bill found.");
+            model.setRowCount(0);
+
+            for (Object[] result : results) {
+                model.addRow(result);
+            }
+
+            if (results.isEmpty()) {
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "No bill found for this patient."
+                );
             }
 
         } catch (SQLException e) {
@@ -388,20 +577,39 @@ public class BillingManagement extends JFrame {
     // LOAD ALL BILLS
     private void loadBills() {
 
-        model.setRowCount(0);
-
         String sql = "SELECT b.bill_id, p.name AS patient_name, "
             + "b.description, b.amount, b.paid "
             + "FROM bills b "
-            + "JOIN patients p ON b.patient_id=p.patient_id "
+            + "JOIN patients p ON b.patient_id = p.patient_id "
             + "ORDER BY b.bill_id DESC";
 
-        try (Connection con = DBConnection.getConnection();
+        Connection con = getDatabaseConnection();
+
+        if (con == null) {
+            return;
+        }
+
+        List<Object[]> results = new ArrayList<>();
+
+        try (con;
              Statement stmt = con.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
 
             while (rs.next()) {
-                addBillRow(rs);
+
+                results.add(new Object[]{
+                    rs.getInt("bill_id"),
+                    rs.getString("patient_name"),
+                    rs.getString("description"),
+                    rs.getBigDecimal("amount"),
+                    rs.getBoolean("paid") ? "Paid" : "Unpaid"
+                });
+            }
+
+            model.setRowCount(0);
+
+            for (Object[] result : results) {
+                model.addRow(result);
             }
 
         } catch (SQLException e) {
@@ -409,16 +617,16 @@ public class BillingManagement extends JFrame {
         }
     }
 
-    // ADD TABLE ROW
-    private void addBillRow(ResultSet rs) throws SQLException {
+    // REFRESH DATA
+    private void refreshData() {
 
-        model.addRow(new Object[]{
-            rs.getInt("bill_id"),
-            rs.getString("patient_name"),
-            rs.getString("description"),
-            rs.getDouble("amount"),
-            rs.getBoolean("paid") ? "Paid" : "Unpaid"
-        });
+        loadPatients();
+        loadBills();
+
+        JOptionPane.showMessageDialog(
+            this,
+            "Billing data refreshed successfully!"
+        );
     }
 
     // CLEAR FIELDS
@@ -430,6 +638,7 @@ public class BillingManagement extends JFrame {
 
         descriptionField.setText("");
         amountField.setText("");
+
         paidBox.setSelectedIndex(0);
         searchField.setText("");
 
@@ -439,19 +648,21 @@ public class BillingManagement extends JFrame {
     // DATABASE ERROR
     private void showDatabaseError(SQLException e) {
 
-        JOptionPane.showMessageDialog(this,
+        JOptionPane.showMessageDialog(
+            this,
             "Database Error: " + e.getMessage(),
-            "Error",
+            "Database Error",
             JOptionPane.ERROR_MESSAGE
         );
 
         e.printStackTrace();
     }
 
+    // MAIN METHOD
     public static void main(String[] args) {
 
-        SwingUtilities.invokeLater(() ->
-            new BillingManagement().setVisible(true)
-        );
+        SwingUtilities.invokeLater(() -> {
+            new BillingManagement().setVisible(true);
+        });
     }
 }
