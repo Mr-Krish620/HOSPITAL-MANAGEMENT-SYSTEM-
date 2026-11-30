@@ -15,30 +15,27 @@ public class DBConnection {
     private static final String PASSWORD =
             System.getenv("HOSPITAL_DB_PASSWORD");
 
+    private DBConnection() {
+        // Prevent object creation
+    }
+
     public static Connection getConnection() {
 
-        // Check whether the environment variable exists
         if (PASSWORD == null || PASSWORD.isBlank()) {
             System.err.println(
-                    "Database Error: HOSPITAL_DB_PASSWORD environment variable is not set."
+                "Database Error: HOSPITAL_DB_PASSWORD environment variable is not set."
             );
             return null;
         }
 
         try {
-            Connection con = DriverManager.getConnection(
-                    URL, USER, PASSWORD
+            return DriverManager.getConnection(
+                URL, USER, PASSWORD
             );
 
-            System.out.println("MySQL Connected Successfully!");
-
-            return con;
-
         } catch (SQLException e) {
-
             System.err.println("MySQL Connection Failed!");
             System.err.println("Reason: " + e.getMessage());
-
             return null;
         }
     }
